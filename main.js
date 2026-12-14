@@ -11,16 +11,21 @@ const IS_WIN = process.platform === 'win32';
 /* =========================================================================
  * 数据目录
  *
- * 产品显示名（productName）会影响 Electron 默认的 userData 路径。
- * 更名时若沿用默认行为，老用户的本地密码库会「凭空消失」——数据其实
+ * Electron 默认把 userData 放在 `<appData>/<name>`，其中 name 取自
+ * package.json 的 name 字段（旧版为 securepass，全小写）。
+ * 更名后若沿用默认行为，老用户的本地密码库会「凭空消失」——数据其实
  * 还在旧目录里，只是新版本去读了一个新目录。
  *
- * 因此这里把数据目录固定为 ASCII 的 Shouyao，与显示名解耦：
+ * 因此这里把数据目录固定为 ASCII 的 Shouyao，与显示名、包名解耦：
  * 以后再改中文名/英文名，本地数据都不会搬家。
  * 同时首次启动时从旧 SecurePass 目录整体迁移一次。
  * ========================================================================= */
 const DATA_DIR_NAME = 'Shouyao';
-const LEGACY_DATA_DIR_NAME = 'SecurePass';
+
+// 旧目录可能的写法：Electron 用 package.json 的 name（securepass），
+// 历史版本或手工改名还可能留下 SecurePass / securepass_* 等变体。
+// macOS 默认不区分大小写，但区分大小写的磁盘与 Linux 上必须逐个比对。
+const LEGACY_DATA_DIR_NAMES = ['securepass', 'SecurePass', 'Securepass', 'Securepass-Cross', 'Shouyao-Cross'];
 
 function copyDirSync(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
@@ -36,17 +41,35 @@ function copyDirSync(src, dest) {
   }
 }
 
+// 在 appData 下按候选名找出真实存在的旧目录（区分大小写逐个尝试）
+function findLegacyDir(appData) {
+  let names = [];
+  try { names = fs.readdirSync(appData); } catch { return ''; }
+  // 精确匹配优先，顺序即优先级：'securepass'（Electron 实际使用的
+  // package.json name）排在首位，避免多个变体并存时选中了非主目录
+  for (const cand of LEGACY_DATA_DIR_NAMES) {
+    if (names.includes(cand)) return path.join(appData, cand);
+  }
+  // 全不精确命中时，再忽略大小写兜底（覆盖 SECUREPASS 等手改变体）
+  const lower = new Set(LEGACY_DATA_DIR_NAMES.map(n => n.toLowerCase()));
+  for (const n of names) {
+    if (lower.has(n.toLowerCase())) return path.join(appData, n);
+  }
+  return '';
+}
+
 function setupDataDir() {
   // 固定应用名，保证 app.getName() 与 userData 都是 ASCII
   app.setName(DATA_DIR_NAME);
 
   const appData = app.getPath('appData');
   const target = path.join(appData, DATA_DIR_NAME);
-  const legacy = path.join(appData, LEGACY_DATA_DIR_NAME);
+  const legacy = findLegacyDir(appData);
+  const samePath = legacy && path.resolve(legacy) === path.resolve(target);
 
   // 仅在「旧目录存在、新目录不存在」时迁移，避免覆盖用户已有数据
   try {
-    if (fs.existsSync(legacy) && !fs.existsSync(target)) {
+    if (legacy && !samePath && !fs.existsSync(target)) {
       try {
         // 同一磁盘内 rename 近似原子操作，最快且不产生副本
         fs.renameSync(legacy, target);
@@ -57,6 +80,8 @@ function setupDataDir() {
         copyDirSync(legacy, target);
         console.log(`[data] 已复制本地数据到：${target}（原目录保留）`);
       }
+    } else if (legacy && fs.existsSync(target)) {
+      console.log(`[data] 目标目录已存在，跳过迁移：${target}`);
     }
   } catch (err) {
     // 迁移失败不应阻塞启动，但要留下明确日志便于排查
