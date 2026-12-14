@@ -8,6 +8,66 @@ const fs = require('fs');
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 
+/* =========================================================================
+ * 数据目录
+ *
+ * 产品显示名（productName）会影响 Electron 默认的 userData 路径。
+ * 更名时若沿用默认行为，老用户的本地密码库会「凭空消失」——数据其实
+ * 还在旧目录里，只是新版本去读了一个新目录。
+ *
+ * 因此这里把数据目录固定为 ASCII 的 Shouyao，与显示名解耦：
+ * 以后再改中文名/英文名，本地数据都不会搬家。
+ * 同时首次启动时从旧 SecurePass 目录整体迁移一次。
+ * ========================================================================= */
+const DATA_DIR_NAME = 'Shouyao';
+const LEGACY_DATA_DIR_NAME = 'SecurePass';
+
+function copyDirSync(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, ent.name);
+    const d = path.join(dest, ent.name);
+    if (ent.isDirectory()) copyDirSync(s, d);
+    else if (ent.isSymbolicLink()) {
+      try { fs.symlinkSync(fs.readlinkSync(s), d); } catch { /* 忽略单个软链失败 */ }
+    } else {
+      fs.copyFileSync(s, d);
+    }
+  }
+}
+
+function setupDataDir() {
+  // 固定应用名，保证 app.getName() 与 userData 都是 ASCII
+  app.setName(DATA_DIR_NAME);
+
+  const appData = app.getPath('appData');
+  const target = path.join(appData, DATA_DIR_NAME);
+  const legacy = path.join(appData, LEGACY_DATA_DIR_NAME);
+
+  // 仅在「旧目录存在、新目录不存在」时迁移，避免覆盖用户已有数据
+  try {
+    if (fs.existsSync(legacy) && !fs.existsSync(target)) {
+      try {
+        // 同一磁盘内 rename 近似原子操作，最快且不产生副本
+        fs.renameSync(legacy, target);
+        console.log(`[data] 已迁移本地数据目录：${legacy} → ${target}`);
+      } catch (renameErr) {
+        // 跨卷或被占用时退回复制，复制成功后才算迁移完成
+        console.warn(`[data] 目录重命名失败（${renameErr.code || renameErr.message}），改为复制`);
+        copyDirSync(legacy, target);
+        console.log(`[data] 已复制本地数据到：${target}（原目录保留）`);
+      }
+    }
+  } catch (err) {
+    // 迁移失败不应阻塞启动，但要留下明确日志便于排查
+    console.error(`[data] 数据目录迁移失败：${err.message}`);
+  }
+
+  app.setPath('userData', target);
+}
+
+setupDataDir();
+
 let mainWindow = null;
 
 // 默认备份文件名：密码备份_YYYY-MM-DD.xlsx
@@ -95,7 +155,7 @@ ipcMain.handle('backup:exportXlsx', async (_e, payload) => {
   try {
     const ExcelJS = require('exceljs');
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SecurePass';
+    wb.creator = '守钥 Shouyao';
     wb.created = new Date();
     const ws = wb.addWorksheet(sheetName || '账号备份', {
       views: [{ state: 'frozen', ySplit: 1 }]
@@ -176,7 +236,7 @@ function fetchBinary(url, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 3) return reject(new Error('too many redirects'));
     const req = https.get(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (SecurePass Desktop)', 'Accept': 'image/*,*/*' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (Shouyao Desktop)', 'Accept': 'image/*,*/*' },
       timeout: 6000
     }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -219,8 +279,8 @@ ipcMain.handle('favicon:fetch', async (_e, domain) => {
 function showAbout() {
   dialog.showMessageBox(mainWindow, {
     type: 'info',
-    title: '关于 SecurePass',
-    message: `SecurePass ${app.getVersion()}`,
+    title: '关于 守钥',
+    message: `守钥 · Shouyao  ${app.getVersion()}`,
     detail: [
       '本地加密账号密码管家',
       '支持 AES-256 / SM4 / DES',
@@ -241,23 +301,23 @@ function buildMenu() {
   const appMenu = IS_MAC
     ? [{
         role: 'appMenu',
-        label: 'SecurePass',
+        label: '守钥',
         submenu: [
-          { label: '关于 SecurePass', click: showAbout },
+          { label: '关于 守钥', click: showAbout },
           { type: 'separator' },
           { role: 'services', label: '服务' },
           { type: 'separator' },
-          { role: 'hide', label: '隐藏 SecurePass' },
+          { role: 'hide', label: '隐藏 守钥' },
           { role: 'hideOthers', label: '隐藏其他' },
           { role: 'unhide', label: '显示全部' },
           { type: 'separator' },
-          { role: 'quit', label: '退出 SecurePass' }
+          { role: 'quit', label: '退出 守钥' }
         ]
       }]
     : [{
         label: '文件',
         submenu: [
-          { label: '关于 SecurePass', click: showAbout },
+          { label: '关于 守钥', click: showAbout },
           { type: 'separator' },
           { role: 'quit', label: '退出' }
         ]

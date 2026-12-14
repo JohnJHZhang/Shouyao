@@ -1,7 +1,7 @@
 {
-  "name": "securepass",
-  "version": "2.3.0",
-  "description": "SecurePass - 跨平台本地加密账号密码管家 (AES-256 / SM4 / DES)",
+  "name": "shouyao",
+  "version": "3.0.0",
+  "description": "守钥 · Shouyao - 跨平台本地加密账号密码管家 (AES-256 / SM4 / DES)",
   "author": "©️JohnJHZhang",
   "license": "MIT",
   "private": true,
@@ -15,8 +15,8 @@
     "dist:all": "electron-builder --mac --win"
   },
   "build": {
-    "appId": "com.johnjhzhang.securepass",
-    "productName": "SecurePass",
+    "appId": "com.johnjhzhang.shouyao",
+    "productName": "守钥",
     "copyright": "©JohnJHZhang",
     "asar": true,
     "afterPack": "scripts/after-pack.js",
@@ -51,6 +51,7 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "minimumSystemVersion": "11.0",
+      "artifactName": "Shouyao-${version}-${arch}.${ext}",
       "target": [
         {
           "target": "dmg",
@@ -69,7 +70,7 @@
       ]
     },
     "dmg": {
-      "title": "SecurePass ${version}",
+      "title": "守钥 ${version}",
       "contents": [
         {
           "x": 140,
@@ -100,7 +101,7 @@
           ]
         }
       ],
-      "artifactName": "SecurePass-${version}-win-${arch}.${ext}"
+      "artifactName": "Shouyao-${version}-win-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -108,7 +109,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "SecurePass",
+      "shortcutName": "守钥",
       "installerLanguages": [
         "zh_CN"
       ],

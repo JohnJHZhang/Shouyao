@@ -1,24 +1,46 @@
-# SecurePass · 跨平台本地加密账号密码管家
+# 守钥 · Shouyao · 跨平台本地加密账号密码管家
 
 一款同时运行在 **macOS** 与 **Windows** 上的账号密码管理软件，采用 Apple 简约风格、蓝白配色、黑色字体，自带内置加密数据库，所有敏感字段均以密文形式本地存储，不上传任何服务器。
 
-作者 ID：**©JohnJHZhang**
-版本：**2.3.0**
+> **守钥 · Shouyao** —— 守好每一把钥匙。原名 SecurePass，v3.0.0 起正式更名。
 
-- GitHub：https://github.com/JohnJHZhang
+作者 ID：**©JohnJHZhang**
+版本：**3.0.0**
+
+- GitHub：https://github.com/JohnJHZhang/Shouyao
 - 个人网站：https://johnjhzhang.com
 
 ---
 
-## 🆕 v2.3.0 更新
+## 🎉 v3.0.0 更新：正式更名为「守钥 · Shouyao」
 
 | 类型 | 内容 |
 |------|------|
-| ☑️ 新增 | **密码库多选与批量移动分类**：工具栏新增「多选」按钮，进入后每个条目显示复选框，分类组头支持**全选 / 半选**状态；底部批量操作栏实时显示「已选 N 项」，可一键**移动到指定分类**（未分类 / 公司 / 个人 / 自定义分类，也可就地新建分类并移入），或**批量删除**所选条目（二次确认） |
-| 🐛 修复 | **修复所有粘贴识别面板的缓存 BUG**：识别成功后自动清空输入内容并收起面板，按钮文案复位；新增弹窗每次打开、手动取消、点击遮罩关闭均重置面板，不再残留上一次的文本或识别残留 |
-| 🖼️ 新增 | **导入密码时按 URL 自动检索平台 Logo**：CSV 导入逐条从 `url` 字段提取真实域名并拉取图标，同域名只请求一次（内存缓存去重）；**平台无 Logo 则跳过识别**，条目回退为名称首字母占位，不影响导入 |
-| 🔍 优化 | **平台识别更准**：新增 Android / iOS 应用包名识别（如 `com.tencent.mm` → 微信、`org.telegram.messenger` → Telegram），包名不再被误当作可访问域名去请求图标；中文平台名补充完整域名映射，图标命中率提升 |
-| 🏷️ 版本 | 版本号由 2.2.0 升至 **2.3.0** |
+| 🏷️ 更名 | 软件名称由 **SecurePass** 正式变更为 **守钥 · Shouyao**。中文名「守钥」取「守好每一把钥匙」之意，与产品「本地加密、数据不出本机」的定位一致 |
+| 🎨 界面 | 锁屏标题、标题栏品牌、窗口标题、关于页、应用菜单全部更新为新名称；锁屏采用「守钥 + 小字 SHOUYAO」的双语排布，英文弱化不抢主视觉 |
+| 📦 标识 | `appId` 更新为 `com.johnjhzhang.shouyao`，安装包文件名统一为 `Shouyao-<版本>-<架构>`，Windows 快捷方式名为「守钥」 |
+| 🗂️ 数据 | **数据目录固定为 ASCII 的 `Shouyao`，与显示名解耦**，以后再改中英文名称都不会导致本地数据搬家 |
+| 🔄 迁移 | **自动迁移旧数据**：首次启动时若检测到旧 `SecurePass` 数据目录且新目录不存在，自动整体迁移（同盘 rename，跨盘复制），老用户升级后密码库原样保留 |
+| 🔐 兼容 | 旧版导出的 JSON 密文备份**仍可直接导入**（导入逻辑只校验鉴权与数据体，不校验软件名），加密 Excel 备份为通用 xlsx 格式，同样不受改名影响 |
+| 🏷️ 版本 | 更名属品牌级不兼容变更，按语义化版本规范由 2.3.0 升至 **3.0.0** |
+
+### 更名后需要注意
+
+| 场景 | 说明 |
+|------|------|
+| 从旧版升级 | **无需手动搬数据**。首次启动自动迁移，密码库、许可证、收件人、自定义分类、解锁密码全部保留 |
+| 旧版共存 | 迁移采用 rename 方式，旧目录会被移动到新位置。若需回退旧版，请先把 `Shouyao` 目录改回 `SecurePass` |
+| Windows 开始菜单 | 快捷方式名变为「守钥」，旧的 SecurePass 快捷方式可手动删除 |
+| 数据位置 | macOS `~/Library/Application Support/Shouyao`；Windows `%APPDATA%\Shouyao` |
+
+### 2.3.0 更新（历史，原 SecurePass）
+
+| 类型 | 内容 |
+|------|------|
+| ☑️ 新增 | **密码库多选与批量移动分类**：进入多选后每个条目显示复选框，分类组头支持全选 / 半选；可批量移动到指定分类或就地新建分类并移入，也可批量删除 |
+| 🐛 修复 | **修复所有粘贴识别面板的缓存 BUG**：识别成功后自动清空并收起，弹窗打开 / 取消 / 点遮罩关闭均重置 |
+| 🖼️ 新增 | **导入密码按 URL 自动检索平台 Logo**：同域名只请求一次，平台无 Logo 则跳过识别，回退名称首字母占位 |
+| 🔍 优化 | **平台识别更准**：新增 Android / iOS 应用包名识别（`com.tencent.mm` → 微信），包名不再被误当作域名 |
 
 ### 2.2.0 更新（历史）
 
@@ -179,7 +201,7 @@ SM4 与 DES 的实现均已通过官方标准测试向量（KAT）验证：
 | 锁定快捷键 | `Cmd + L` | `Ctrl + L` |
 | 安装包 | `.dmg` / `.zip`，arm64 + x64 | `.exe`（NSIS）/ `.zip`，x64 |
 | 应用图标 | `icon.icns` | `icon.ico` |
-| 数据位置 | `~/Library/Application Support/SecurePass` | `%APPDATA%\SecurePass` |
+| 数据位置 | `~/Library/Application Support/Shouyao` | `%APPDATA%\Shouyao` |
 
 > 两个平台的数据彼此独立。需要迁移密码库时，请用应用内的**加密备份导出 / 导入**功能。
 
@@ -191,7 +213,7 @@ SM4 与 DES 的实现均已通过官方标准测试向量（KAT）验证：
 需要 Node.js 环境：
 
 ```bash
-cd SecurePass-Cross
+cd Shouyao-Cross
 npm install          # 安装 Electron
 npm start            # 启动应用
 ```
@@ -214,7 +236,7 @@ npm run pack:win
 >
 > 由于未使用 Apple Developer 证书，应用**未经过公证（notarization）**。首次从网络下载打开时系统仍可能提示「无法验证开发者」，此时请**右键应用 → 打开**，或在「系统设置 → 隐私与安全性」中点击「仍要打开」。若提示文件已损坏，执行：
 > ```bash
-> xattr -cr /Applications/SecurePass.app
+> xattr -cr /Applications/守钥.app
 > ```
 > 彻底免除提示需 Apple Developer 账号（$99/年）完成正式签名与公证。Windows 侧首次运行可能出现 SmartScreen 提示，选择「更多信息 → 仍要运行」即可。
 
@@ -228,12 +250,12 @@ npm run pack:win
 ## 📁 文件结构
 
 ```
-SecurePass-Cross/
+Shouyao-Cross/
 ├── index.html      # 界面结构
 ├── styles.css      # Apple 简约风样式（蓝白配色）
 ├── crypto.js       # 加密引擎：AES-256 / SM4 / DES + 强度检测 + 密码生成
 ├── app.js          # 主程序逻辑：数据库 / 锁定 / CRUD / 生成器 / 备份 / CSV 导入
-├── main.js         # Electron 主进程（跨平台适配 + favicon/外链/Excel 导出 IPC）
+├── main.js         # Electron 主进程（跨平台适配 + 数据迁移 + favicon/外链/Excel 导出 IPC）
 ├── preload.js      # 安全桥接层（图标拉取、外链、加密 Excel 导出）
 ├── package.json    # 应用配置与双平台打包配置
 ├── build/
@@ -259,4 +281,4 @@ SecurePass-Cross/
 
 ---
 
-© 2026 SecurePass · 作者 ©JohnJHZhang
+© 2026 守钥 · Shouyao · 作者 ©JohnJHZhang

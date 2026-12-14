@@ -1,5 +1,5 @@
 /* =========================================================================
- * SecurePass  app.js   主程序逻辑  v2.3.0
+ * 守钥 · Shouyao  app.js   主程序逻辑  v3.0.0
  *   - 内置加密数据库 (localStorage 持久化)
  *   - 锁定 / 解锁 (PBKDF2 派生主密钥)
  *   - 密码库 CRUD + 密码强度检测 + 平台Logo + 同平台归并下拉
@@ -10,7 +10,7 @@
   'use strict';
   const C = window.Crypto;
   const $ = id => document.getElementById(id);
-  const APP_VERSION = 'v2.3.0';
+  const APP_VERSION = 'v3.0.0';
 
   // 平台标识：macOS 标题栏需为交通灯预留左侧空间，修复 logo 被遮挡的重叠 BUG
   (function detectPlatform() {
@@ -1478,12 +1478,12 @@
     const data = {
       auth: JSON.parse(localStorage.getItem(AUTH_KEY)),
       db: entries, lic: licenses, exp: expresses, cfg, categories,
-      exportedAt: new Date().toISOString(), app: 'SecurePass', version: APP_VERSION
+      exportedAt: new Date().toISOString(), app: '守钥 Shouyao', version: APP_VERSION
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `SecurePass备份_${new Date().toISOString().slice(0,10)}.json`;
+    a.download = `守钥备份_${new Date().toISOString().slice(0,10)}.json`;
     a.click();
     toast('已导出加密备份（内容仍为密文）');
   }

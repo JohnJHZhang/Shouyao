@@ -34,7 +34,9 @@ input,select{font-family:var(--font);color:var(--text);outline:none}
   gap:22px;
 }
 .lock-logo{width:88px;height:88px;filter:drop-shadow(0 8px 20px rgba(19,102,224,.25))}
-.lock-title{font-size:24px;font-weight:700;letter-spacing:.5px}
+.lock-title{font-size:24px;font-weight:700;letter-spacing:.5px;display:flex;align-items:baseline;gap:8px}
+/* 中文主名 + 英文副名：英文缩小弱化，避免与中文主名争夺视觉重心 */
+.lock-title-en{font-size:12px;font-weight:600;letter-spacing:1.5px;color:var(--text-sub);text-transform:uppercase;opacity:.7}
 .lock-sub{font-size:13px;color:var(--text-sub);margin-top:-12px}
 .lock-box{
   background:var(--white);border-radius:18px;padding:26px;width:320px;
