@@ -58,6 +58,42 @@ function findLegacyDir(appData) {
   return '';
 }
 
+// 判断一个数据目录里是否真的有用户数据（而不是安装器/首次启动留下的空壳）
+//
+// 不能只看「leveldb 目录里有没有文件」：应用只要启动过一次，Chromium 就会
+// 建出 CURRENT / MANIFEST / 空 .log，看起来像有数据，实际一个账号都没有。
+// 因此必须扫描 leveldb 内容里有没有真正的业务键。
+const STORAGE_KEY_PREFIXES = ['securepass_db_v1', 'securepass_auth_v1', 'securepass_lic_v1', 'securepass_exp_v1'];
+
+function hasUserData(dir) {
+  if (!dir) return false;
+  try {
+    if (!fs.existsSync(dir)) return false;
+    const lvDir = path.join(dir, 'Local Storage', 'leveldb');
+    if (!fs.existsSync(lvDir)) return false;
+
+    const files = fs.readdirSync(lvDir)
+      .filter(n => /\.(ldb|log)$/i.test(n))
+      .map(n => path.join(lvDir, n));
+    if (!files.length) return false;
+
+    // leveldb (LevelDB table + log) 是二进制格式，但 UTF-8 键名以明文出现，
+    // 直接按字节查找业务键前缀即可，无需引入解析库
+    for (const f of files) {
+      let buf;
+      try {
+        const st = fs.statSync(f);
+        // 单个文件超过 64MB 视为异常，避免误扫巨大文件卡住启动
+        if (st.size === 0 || st.size > 64 * 1024 * 1024) continue;
+        buf = fs.readFileSync(f);
+      } catch { continue; }
+      const text = buf.toString('latin1');   // latin1 保证字节一一对应，不破坏匹配
+      if (STORAGE_KEY_PREFIXES.some(k => text.includes(k))) return true;
+    }
+    return false;
+  } catch { return false; }
+}
+
 function setupDataDir() {
   // 固定应用名，保证 app.getName() 与 userData 都是 ASCII
   app.setName(DATA_DIR_NAME);
@@ -67,28 +103,63 @@ function setupDataDir() {
   const legacy = findLegacyDir(appData);
   const samePath = legacy && path.resolve(legacy) === path.resolve(target);
 
-  // 仅在「旧目录存在、新目录不存在」时迁移，避免覆盖用户已有数据
   try {
-    if (legacy && !samePath && !fs.existsSync(target)) {
-      try {
-        // 同一磁盘内 rename 近似原子操作，最快且不产生副本
-        fs.renameSync(legacy, target);
-        console.log(`[data] 已迁移本地数据目录：${legacy} → ${target}`);
-      } catch (renameErr) {
-        // 跨卷或被占用时退回复制，复制成功后才算迁移完成
-        console.warn(`[data] 目录重命名失败（${renameErr.code || renameErr.message}），改为复制`);
-        copyDirSync(legacy, target);
-        console.log(`[data] 已复制本地数据到：${target}（原目录保留）`);
+    const targetHasData = hasUserData(target);
+    const legacyHasData = hasUserData(legacy);
+
+    if (legacy && !samePath) {
+      if (!fs.existsSync(target)) {
+        // 目标不存在：直接迁过去
+        migrateDir(legacy, target);
+      } else if (!targetHasData && legacyHasData) {
+        // 目标是被安装器新建的空壳、旧目录里才有真实数据 → 必须搬过来，
+        // 否则用户升级后打开会看到一个空密码库（覆盖安装的典型坑）
+        console.warn('[data] 新目录为空且旧目录有数据，执行覆盖式迁移');
+        migrateDir(legacy, target, { overwrite: true });
+      } else if (targetHasData) {
+        // 新目录已有真实数据：以它为准，绝不覆盖
+        console.log(`[data] 目标目录已有数据，跳过迁移：${target}`);
       }
-    } else if (legacy && fs.existsSync(target)) {
-      console.log(`[data] 目标目录已存在，跳过迁移：${target}`);
     }
+
+    // 启动自检：明确记录当前数据状态，便于排查「数据不见了」类反馈
+    const ok = hasUserData(target);
+    console.log(`[data] 数据目录：${target}`);
+    console.log(`[data] 数据状态：${ok ? '已加载本地数据' : '暂无数据（首次使用）'}`);
   } catch (err) {
     // 迁移失败不应阻塞启动，但要留下明确日志便于排查
-    console.error(`[data] 数据目录迁移失败：${err.message}`);
+    console.error(`[data] 数据目录处理失败：${err.message}`);
   }
 
   app.setPath('userData', target);
+}
+
+// 迁移目录：优先 rename（同盘近乎原子），失败退回复制
+function migrateDir(src, dest, opts) {
+  opts = opts || {};
+  try {
+    if (opts.overwrite && fs.existsSync(dest)) {
+      // 只在确认目标为空壳时才会走到这里，先移走空壳再 rename，避免残留
+      const bak = dest + '.empty-' + Date.now();
+      fs.renameSync(dest, bak);
+      try {
+        fs.renameSync(src, dest);
+        console.log(`[data] 已迁移本地数据目录：${src} → ${dest}`);
+        fs.rmSync(bak, { recursive: true, force: true });
+        return;
+      } catch (e) {
+        // rename 失败则回滚空壳，保持原状
+        try { fs.renameSync(bak, dest); } catch { /* 回滚失败也不再抛出 */ }
+        throw e;
+      }
+    }
+    fs.renameSync(src, dest);
+    console.log(`[data] 已迁移本地数据目录：${src} → ${dest}`);
+  } catch (renameErr) {
+    console.warn(`[data] 目录重命名失败（${renameErr.code || renameErr.message}），改为复制`);
+    copyDirSync(src, dest);
+    console.log(`[data] 已复制本地数据到：${dest}（原目录保留）`);
+  }
 }
 
 setupDataDir();
@@ -254,6 +325,147 @@ ipcMain.handle('shell:showItemInFolder', async (_e, p) => {
   try { if (p && fs.existsSync(p)) { shell.showItemInFolder(p); return true; } return false; }
   catch { return false; }
 });
+
+/* =========================================================================
+ * 版本更新检测
+ *
+ * 通过 GitHub Releases API 查询最新版本，与本地版本做语义化比较。
+ * 只发一个 GET 请求，不上传任何用户数据；失败静默，绝不影响启动。
+ * 结果缓存到本地文件（默认 6 小时），避免频繁请求触发 API 限流。
+ * ========================================================================= */
+const GITHUB_REPO = 'JohnJHZhang/Shouyao';
+const UPDATE_CACHE_FILE = 'update-check.json';
+const UPDATE_CACHE_TTL = 6 * 60 * 60 * 1000;   // 6 小时
+
+// 解析 v1.2.3 / 1.2.3-beta.1 这类版本串为可比较的数字数组
+function parseVersion(v) {
+  const s = String(v || '').trim().replace(/^v/i, '');
+  const m = s.match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+// a > b 返回 1，相等 0，a < b 返回 -1；无法解析时返回 0（视为相等，不误报）
+function compareVersion(a, b) {
+  const pa = parseVersion(a), pb = parseVersion(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] > pb[i]) return 1;
+    if (pa[i] < pb[i]) return -1;
+  }
+  return 0;
+}
+
+function updateCachePath() {
+  return path.join(app.getPath('userData'), UPDATE_CACHE_FILE);
+}
+
+function readUpdateCache() {
+  try {
+    const raw = fs.readFileSync(updateCachePath(), 'utf8');
+    const obj = JSON.parse(raw);
+    if (obj && typeof obj.ts === 'number') return obj;
+  } catch { /* 无缓存或损坏，按无缓存处理 */ }
+  return null;
+}
+
+function writeUpdateCache(data) {
+  try {
+    fs.writeFileSync(updateCachePath(), JSON.stringify(data), 'utf8');
+  } catch { /* 缓存写失败不影响主流程 */ }
+}
+
+// 请求 GitHub 最新 Release（只取 tag 与页面地址，不下载任何文件）
+function fetchLatestRelease() {
+  return new Promise((resolve, reject) => {
+    const req = https.get({
+      hostname: 'api.github.com',
+      path: `/repos/${GITHUB_REPO}/releases/latest`,
+      headers: {
+        'User-Agent': 'Shouyao-UpdateChecker',
+        'Accept': 'application/vnd.github+json'
+      },
+      timeout: 8000
+    }, res => {
+      if (res.statusCode === 404) { res.resume(); return resolve(null); }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error('HTTP ' + res.statusCode));
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', c => { body += c; });
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(body);
+          resolve({
+            tag: j.tag_name || '',
+            name: j.name || '',
+            url: j.html_url || `https://github.com/${GITHUB_REPO}/releases`,
+            notes: typeof j.body === 'string' ? j.body.slice(0, 600) : '',
+            publishedAt: j.published_at || ''
+          });
+        } catch (e) { reject(e); }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+  });
+}
+
+// 主入口：force=true 时忽略缓存（用户手动点「检查更新」）
+ipcMain.handle('update:check', async (_e, force) => {
+  const current = app.getVersion();
+
+  if (!force) {
+    const cache = readUpdateCache();
+    if (cache && Date.now() - cache.ts < UPDATE_CACHE_TTL && cache.current === current) {
+      return { ok: true, cached: true, current, ...cache.result };
+    }
+  }
+
+  try {
+    const rel = await fetchLatestRelease();
+    if (!rel) {
+      const payload = { hasUpdate: false, latest: '', url: '', notes: '', current };
+      writeUpdateCache({ ts: Date.now(), current, result: payload });
+      return { ok: true, current, ...payload };
+    }
+    const hasUpdate = compareVersion(rel.tag, current) > 0;
+    const payload = {
+      hasUpdate,
+      latest: rel.tag.replace(/^v/i, ''),
+      latestTag: rel.tag,
+      url: rel.url,
+      notes: rel.notes,
+      publishedAt: rel.publishedAt,
+      current
+    };
+    writeUpdateCache({ ts: Date.now(), current, result: payload });
+    return { ok: true, current, ...payload };
+  } catch (err) {
+    // 断网 / 超时 / 限流都走这里：不弹错误，返回 ok:false 由界面静默处理
+    return { ok: false, current, hasUpdate: false, message: err.message || 'network' };
+  }
+});
+
+// 用系统浏览器打开 Release 页面
+ipcMain.handle('update:open', async (_e, url) => {
+  try {
+    const u = String(url || '');
+    // 只允许打开本项目仓库的链接，避免被注入任意地址
+    if (!/^https:\/\/github\.com\/JohnJHZhang\/Shouyao/i.test(u)) return false;
+    await shell.openExternal(u);
+    return true;
+  } catch { return false; }
+});
+
+// 供界面展示的当前版本与仓库地址
+ipcMain.handle('app:info', () => ({
+  version: app.getVersion(),
+  repo: GITHUB_REPO,
+  repoUrl: `https://github.com/${GITHUB_REPO}`
+}));
 
 // 自动拉取平台图标：优先 duckduckgo favicon 服务，失败回退站点 /favicon.ico
 // 只按域名请求公开图标，不上传任何用户数据

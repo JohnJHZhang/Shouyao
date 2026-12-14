@@ -71,7 +71,11 @@
         <b>&copy;JohnJHZhang</b>
         <a href="#" id="authorGithub" title="打开 GitHub 主页">GitHub: JohnJHZhang</a>
         <a href="#" id="authorSite" title="打开个人网站">johnjhzhang.com</a>
-        <span class="ver" id="sideVer">v3.0.0</span>
+        <span class="ver" id="sideVer">v3.1.0</span>
+        <!-- 有新版本时出现，点击打开 Release 页 -->
+        <button class="update-badge" id="updateBadge" title="发现新版本，点击查看" style="display:none">
+          &#8593; 有新版本 <b id="updateBadgeVer"></b>
+        </button>
       </div>
     </div>
 
@@ -341,9 +345,20 @@
           <input type="file" id="csvFile" accept=".csv,text/csv" style="display:none">
         </div>
 
+        <!-- 版本与更新 -->
+        <div class="settings-card">
+          <h3>&#128260; 版本与更新</h3>
+          <p>检查 GitHub 上是否有新版本。仅发起一次版本查询，<b>不上传任何账号数据</b>。</p>
+          <div class="ver-row">
+            <span class="ver-cur">当前版本 <b id="curVer">v3.1.0</b></span>
+            <button class="ghost-btn" id="checkUpdateBtn">&#128269; 检查更新</button>
+          </div>
+          <div class="update-result" id="updateResult"></div>
+        </div>
+
         <div class="settings-card" style="text-align:center">
           <img src="assets/logo.svg" style="width:48px;height:48px;margin-bottom:8px">
-          <h3>守钥 · Shouyao <span id="aboutVer">v3.0.0</span></h3>
+          <h3>守钥 · Shouyao <span id="aboutVer">v3.1.0</span></h3>
           <p style="margin:6px 0 0">macOS / Windows 本地加密密码管家<br>守好每一把钥匙，数据只留在本机<br>作者 ID：<b style="color:var(--blue)">&copy;JohnJHZhang</b></p>
           <div class="about-links">
             <a href="#" id="aboutGithub">GitHub 主页</a>

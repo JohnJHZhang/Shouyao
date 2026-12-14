@@ -1,6 +1,6 @@
 {
   "name": "shouyao",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "守钥 · Shouyao - 跨平台本地加密账号密码管家 (AES-256 / SM4 / DES)",
   "author": "©️JohnJHZhang",
   "license": "MIT",
@@ -110,6 +110,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "守钥",
+      "deleteAppDataOnUninstall": false,
       "installerLanguages": [
         "zh_CN"
       ],

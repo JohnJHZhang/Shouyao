@@ -1,5 +1,5 @@
 /* =========================================================================
- * 守钥 · Shouyao  app.js   主程序逻辑  v3.0.0
+ * 守钥 · Shouyao  app.js   主程序逻辑  v3.1.0
  *   - 内置加密数据库 (localStorage 持久化)
  *   - 锁定 / 解锁 (PBKDF2 派生主密钥)
  *   - 密码库 CRUD + 密码强度检测 + 平台Logo + 同平台归并下拉
@@ -10,7 +10,7 @@
   'use strict';
   const C = window.Crypto;
   const $ = id => document.getElementById(id);
-  const APP_VERSION = 'v3.0.0';
+  const APP_VERSION = 'v3.1.0';
 
   // 平台标识：macOS 标题栏需为交通灯预留左侧空间，修复 logo 被遮挡的重叠 BUG
   (function detectPlatform() {
@@ -261,6 +261,7 @@
     renderVault();
     renderLicenses();
     renderExpresses();
+    autoCheckUpdate();   // 解锁后延迟检查一次版本更新（静默，失败不打扰）
   }
 
   /* =========================================================================
@@ -1837,11 +1838,144 @@
   }
 
   /* =========================================================================
+   * 版本更新检测
+   *
+   * 主进程负责请求 GitHub Releases 并缓存结果，这里只做展示与交互。
+   * 网络失败一律静默，不打扰用户正常使用。
+   * ========================================================================= */
+  let updateInfo = null;      // 最近一次检测结果
+  let updateBusy = false;
+
+  function fmtVer(v) {
+    const s = String(v || '').trim();
+    return s ? (s.startsWith('v') ? s : 'v' + s) : '';
+  }
+
+  // 侧栏角标：仅在确实有新版本时出现
+  function renderUpdateBadge(info) {
+    const badge = $('updateBadge');
+    if (!badge) return;
+    if (info && info.hasUpdate) {
+      $('updateBadgeVer').textContent = fmtVer(info.latest);
+      badge.style.display = '';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  function renderUpdateResult(info, opts) {
+    const box = $('updateResult');
+    if (!box) return;
+    opts = opts || {};
+    box.className = 'update-result';
+
+    if (!info) { box.classList.remove('show'); return; }
+
+    // 网络异常：只在用户手动检查时提示，自动检查完全静默
+    if (info.ok === false) {
+      if (!opts.manual) { box.classList.remove('show'); return; }
+      box.classList.add('show', 'card-err');
+      box.innerHTML = `<div class="ur-title">&#9888; 暂时无法检查更新</div>
+        <div>可能是网络不可用或 GitHub 访问受限，请稍后重试。当前版本 ${esc(APP_VERSION)}。</div>`;
+      return;
+    }
+
+    if (info.hasUpdate) {
+      box.classList.add('show', 'card-new');
+      const notes = (info.notes || '').trim();
+      box.innerHTML = `
+        <div class="ur-title">&#127881; 发现新版本 ${esc(fmtVer(info.latest))}</div>
+        <div>当前版本 ${esc(APP_VERSION)}，最新版本 ${esc(fmtVer(info.latest))}，建议更新以获得最新修复与功能。</div>
+        ${notes ? `<div style="margin-top:8px;white-space:pre-wrap;font-size:12px;opacity:.9;max-height:140px;overflow:auto">${esc(notes.slice(0, 400))}</div>` : ''}
+        <div class="ur-actions">
+          <button class="primary-btn" id="goDownloadBtn">&#128229; 前往下载</button>
+          <button class="ghost-btn" id="laterBtn">稍后提醒</button>
+        </div>`;
+      const go = $('goDownloadBtn');
+      if (go) go.onclick = () => {
+        if (window.spAPI && window.spAPI.openRelease) window.spAPI.openRelease(info.url);
+        else window.open(info.url, '_blank');
+      };
+      const later = $('laterBtn');
+      if (later) later.onclick = () => { box.classList.remove('show'); };
+      return;
+    }
+
+    // 已是最新版
+    box.classList.add('show', 'card-ok');
+    box.innerHTML = `<div class="ur-title">&#9989; 已是最新版本</div>
+      <div>当前版本 ${esc(APP_VERSION)}，暂无更新。</div>`;
+  }
+
+  async function checkUpdate(force) {
+    if (updateBusy) return;
+    if (!window.spAPI || !window.spAPI.checkUpdate) return;
+    updateBusy = true;
+
+    if (force) {
+      const btn = $('checkUpdateBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ 检查中…'; }
+    }
+
+    try {
+      const info = await window.spAPI.checkUpdate(!!force);
+      updateInfo = info;
+      renderUpdateBadge(info);
+      renderUpdateResult(info, { manual: !!force });
+    } catch {
+      renderUpdateResult({ ok: false }, { manual: !!force });
+    } finally {
+      updateBusy = false;
+      const btn = $('checkUpdateBtn');
+      if (btn) { btn.disabled = false; btn.textContent = '🔍 检查更新'; }
+    }
+  }
+
+  // 启动后延迟自动检查一次（走本地缓存，不频繁打扰 GitHub）
+  function autoCheckUpdate() {
+    setTimeout(() => { checkUpdate(false); }, 2500);
+  }
+
+  // 切换页面：导航点击与「更新角标」跳转共用
+  function switchPage(page) {
+    if (!page || !$('page-' + page)) return;
+    document.querySelectorAll('.nav-item').forEach(n => {
+      n.classList.toggle('active', n.dataset.page === page);
+    });
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+    $('page-' + page).classList.add('show');
+
+    // 进入密码库时展开二级菜单，切到其它页面时收起
+    if (page === 'vault') {
+      $('vaultSubmenu').classList.remove('collapsed');
+      $('vaultCaret').classList.remove('collapsed');
+    } else {
+      $('vaultSubmenu').classList.add('collapsed');
+      $('vaultCaret').classList.add('collapsed');
+    }
+    if (page === 'generator') doGenerate();
+    if (page === 'username') doGenUsername();
+  }
+
+  /* =========================================================================
    * 事件绑定
    * ========================================================================= */
   function bind() {
     $('sideVer').textContent = APP_VERSION;
     $('aboutVer').textContent = APP_VERSION;
+    if ($('curVer')) $('curVer').textContent = APP_VERSION;
+
+    // 版本更新：手动检查 + 侧栏角标跳转
+    if ($('checkUpdateBtn')) $('checkUpdateBtn').onclick = () => checkUpdate(true);
+    if ($('updateBadge')) $('updateBadge').onclick = () => {
+      if (updateInfo && updateInfo.url) {
+        if (window.spAPI && window.spAPI.openRelease) window.spAPI.openRelease(updateInfo.url);
+        else window.open(updateInfo.url, '_blank');
+      } else {
+        switchPage('settings');
+        checkUpdate(true);
+      }
+    };
 
     // 锁屏
     $('lockBtn').onclick = handleUnlock;
@@ -1864,19 +1998,7 @@
 
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         nav.classList.add('active');
-        document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
-        $('page-' + page).classList.add('show');
-
-        // 进入密码库时展开二级菜单，切到其它页面时收起
-        if (page === 'vault') {
-          $('vaultSubmenu').classList.remove('collapsed');
-          $('vaultCaret').classList.remove('collapsed');
-        } else {
-          $('vaultSubmenu').classList.add('collapsed');
-          $('vaultCaret').classList.add('collapsed');
-        }
-        if (page === 'generator') doGenerate();
-        if (page === 'username') doGenUsername();
+        switchPage(page);
       };
     });
 

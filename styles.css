@@ -158,6 +158,36 @@ body.platform-win .titlebar{height:44px;flex-basis:44px}
   font-size:10.5px;color:#9aa5b1;background:var(--blue-softer);
   padding:2px 8px;border-radius:20px;align-self:center;margin-top:2px;
 }
+/* 侧栏「有新版本」角标：仅在检测到更新时显示 */
+.update-badge{
+  align-self:center;margin-top:6px;padding:4px 10px;border:none;border-radius:20px;
+  background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;cursor:pointer;
+  font-size:10.5px;font-weight:600;line-height:1.4;transition:.18s;
+  box-shadow:0 2px 6px rgba(234,88,12,.3);animation:updatePulse 2.2s ease-in-out infinite;
+}
+.update-badge:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(234,88,12,.4)}
+.update-badge b{font-weight:700}
+@keyframes updatePulse{
+  0%,100%{box-shadow:0 2px 6px rgba(234,88,12,.3)}
+  50%{box-shadow:0 2px 12px rgba(234,88,12,.6)}
+}
+/* 设置页 · 版本与更新 */
+.ver-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:4px}
+.ver-cur{font-size:12.5px;color:var(--text-sub)}
+.ver-cur b{color:var(--blue);font-weight:700;font-size:13px}
+.update-result{margin-top:12px;font-size:12.5px;line-height:1.7;display:none}
+.update-result.show{display:block}
+.update-result.card-new{
+  background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px 14px;color:#9a3412;
+}
+.update-result.card-ok{
+  background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 14px;color:#166534;
+}
+.update-result.card-err{
+  background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--text-sub);
+}
+.update-result .ur-title{font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.update-result .ur-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 .about-links{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px}
 .about-links a{color:var(--blue);font-size:12.5px;font-weight:600;text-decoration:none}
 .about-links a:hover{text-decoration:underline}
